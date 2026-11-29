@@ -117,9 +117,9 @@ function startInteractive() {
         screen = 'select';
       }
     } else if (screen === 'select') {
-      if (keyboard.wasPressed('KeyA')) p1sel = (p1sel + 1) % FIGHTER_IDS.length;
+      if (keyboard.wasPressed('KeyA')) p1sel = (p1sel + FIGHTER_IDS.length - 1) % FIGHTER_IDS.length;
       if (keyboard.wasPressed('KeyD')) p1sel = (p1sel + 1) % FIGHTER_IDS.length;
-      if (keyboard.wasPressed('ArrowLeft')) p2sel = (p2sel + 1) % FIGHTER_IDS.length;
+      if (keyboard.wasPressed('ArrowLeft')) p2sel = (p2sel + FIGHTER_IDS.length - 1) % FIGHTER_IDS.length;
       if (keyboard.wasPressed('ArrowRight')) p2sel = (p2sel + 1) % FIGHTER_IDS.length;
       if (keyboard.wasPressed('Enter')) {
         startMatch();

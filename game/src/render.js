@@ -377,7 +377,11 @@ function drawAnnouncements(ctx, match) {
   } else if (match.phase === 'roundEnd') {
     if (match.roundWinner >= 0) {
       const winner = match.fighters[match.roundWinner];
-      outlineText(ctx, 'K.O.!', 640, 230, 84, '#ffb347');
+      if (match.roundEndHow === 'time') {
+        outlineText(ctx, 'TIME UP', 640, 230, 72, '#ffffff');
+      } else {
+        outlineText(ctx, 'K.O.!', 640, 230, 84, '#ffb347');
+      }
       text(ctx, `${winner.def.name.toUpperCase()} TAKES THE ROUND`, 640, 300, 26, '#ffffff');
     } else {
       outlineText(ctx, 'TIME UP', 640, 230, 72, '#ffffff');

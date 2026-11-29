@@ -28,6 +28,7 @@ function makeFighter(id, index) {
     facing: index === 0 ? 1 : -1,
     hp: 100,
     meter: 0,
+    damageDealt: 0,
     roundsWon: 0,
     // idle | walk | jump | crouch | block | punch | kick | special |
     // hit | blockstun | ko | win
@@ -55,6 +56,7 @@ export function createMatch(seed, p1Id, p2Id) {
     round: 1,
     timer: ROUND_TIME_SECONDS * 60,
     roundWinner: -1,
+    roundEndHow: null,
     matchWinner: -1,
     fighters: [makeFighter(p1Id, 0), makeFighter(p2Id, 1)],
     projectiles: [],
@@ -95,7 +97,7 @@ export function stepMatch(match, input1, input2) {
   separateFighters(match);
   updateProjectiles(match);
   if (match.timer <= 0) {
-    const winner = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
+    const winner = a.hp === b.hp ? timeoutWinner(match) : a.hp > b.hp ? 0 : 1;
     endRound(match, winner, 'time');
   } else if (a.hp <= 0 || b.hp <= 0) {
     endRound(match, a.hp <= 0 ? 1 : 0, 'ko');
@@ -270,6 +272,7 @@ function applyHit(match, atk, foe, hit) {
   const blocking = foe.state === 'block' && foe.facing === -hit.dir;
   if (blocking) {
     foe.hp = Math.max(0, foe.hp - hit.chip);
+    atk.damageDealt += hit.chip;
     foe.state = 'blockstun';
     foe.frame = 0;
     foe.blockFrames = hit.blockstun;
@@ -279,6 +282,7 @@ function applyHit(match, atk, foe, hit) {
     match.events.push({ type: 'block', x: hit.x, y: hit.y, by: atk.index });
   } else {
     foe.hp = Math.max(0, foe.hp - hit.damage);
+    atk.damageDealt += hit.damage;
     foe.state = 'hit';
     foe.frame = 0;
     foe.stunFrames = hit.hitstun;
@@ -347,10 +351,21 @@ function updateProjectiles(match) {
   match.projectiles = match.projectiles.filter((p) => !p.dead);
 }
 
+// Timeout with equal health: the round goes to the fighter who dealt more
+// damage in it, then the one with the fuller meter, then player 1. A match
+// can no longer loop forever on passive draws.
+function timeoutWinner(match) {
+  const [a, b] = match.fighters;
+  if (a.damageDealt !== b.damageDealt) return a.damageDealt > b.damageDealt ? 0 : 1;
+  if (a.meter !== b.meter) return a.meter > b.meter ? 0 : 1;
+  return 0;
+}
+
 function endRound(match, winnerIndex, how) {
   match.phase = 'roundEnd';
   match.phaseTick = 0;
   match.roundWinner = winnerIndex;
+  match.roundEndHow = how;
   if (winnerIndex >= 0) {
     match.fighters[winnerIndex].roundsWon += 1;
     match.fighters[winnerIndex].state = 'win';
@@ -382,6 +397,7 @@ function startNextRound(match) {
   match.phase = 'intro';
   match.phaseTick = 0;
   match.roundWinner = -1;
+  match.roundEndHow = null;
   match.projectiles = [];
   const spots = [
     [420, 1],
@@ -394,6 +410,7 @@ function startNextRound(match) {
     f.vy = 0;
     f.facing = spots[i][1];
     f.hp = 100;
+    f.damageDealt = 0;
     f.state = 'idle';
     f.frame = 0;
     f.attack = null;
