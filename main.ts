@@ -6,7 +6,8 @@
 // Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,10 +25,27 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(out, { recursive: true });
+// A failed run must not leave a previous run's dossier behind: buildDossier
+// writes dossier.json only on success, so without clearing first a stale
+// dossier.json could be mistaken for this run's output.
+rmSync(join(out, 'dossier.json'), { force: true });
+// Rebuild the output exactly: a previous run's files must not survive into
+// this entry. cpSync merges into an existing directory, so without clearing
+// first a stale screenshot (or any file removed from game/ since) would still
+// ship — or refuse the dossier outright once screenshots/ passes its cap.
+rmSync(join(out, 'game'), { recursive: true, force: true });
+rmSync(join(out, 'screenshots'), { recursive: true, force: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+}
+// The output must be exactly this run's content: every source file present
+// in the copy with the same size, and nothing else. A mismatch fails the
+// run instead of handing in an entry this session did not build.
+checkCopy(join(here, 'game'), join(out, 'game'));
+if (existsSync(join(here, 'screenshots'))) {
+  checkCopy(join(here, 'screenshots'), join(out, 'screenshots'));
 }
 
 // The scorer's own caps: only text_max_bytes shapes the bytes; the rest
@@ -48,6 +66,38 @@ try {
   if (!(err instanceof DossierError)) throw err;
   console.error(refusalReport(out, caps, err));
   process.exitCode = 1;
+}
+
+/** Fail the run unless `dst` holds exactly `src`'s files (same relative paths, same bytes). Size alone cannot prove that: two files can share a size with different bytes, so the copy is compared by content hash. */
+function checkCopy(src: string, dst: string): void {
+  const list = (dir: string, rel: string, into: Map<string, string>): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const childRel = rel === '' ? entry.name : `${rel}/${entry.name}`;
+      const childPath = join(dir, entry.name);
+      if (entry.isDirectory()) list(childPath, childRel, into);
+      else if (entry.isFile()) {
+        into.set(childRel, createHash('sha256').update(readFileSync(childPath)).digest('hex'));
+      }
+    }
+  };
+  const want = new Map<string, string>();
+  const got = new Map<string, string>();
+  list(src, '', want);
+  list(dst, '', got);
+  const problems: string[] = [];
+  for (const [rel, hash] of want) {
+    if (!got.has(rel)) problems.push(`${rel} missing from the copy`);
+    else if (got.get(rel) !== hash) problems.push(`${rel} differs from the source (sha256 ${String(got.get(rel)).slice(0, 12)} vs ${hash.slice(0, 12)})`);
+  }
+  for (const rel of got.keys()) {
+    if (!want.has(rel)) problems.push(`${rel} is in the copy but not in the source`);
+  }
+  if (problems.length > 0) {
+    console.error(`main.ts: copy check failed for ${dst} (${problems.length === 1 ? '1 problem' : `${problems.length} problems`}):`);
+    for (const line of problems) console.error(`  ${line}`);
+    process.exitCode = 1;
+    throw new Error('copy check failed');
+  }
 }
 
 /** Every problem buildDossier would find in `dir`, one line each. */
