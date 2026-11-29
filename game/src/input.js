@@ -1,53 +1,89 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// Ember Clash — keyboard input. One clear job: turn key presses into the
+// per-fighter input objects the simulation reads. Held keys steer and
+// block; punch, kick, special and jump count only on the tick they go down.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
+export const P1_KEYS = {
+  left: 'KeyA',
+  right: 'KeyD',
+  up: 'KeyW',
+  down: 'KeyS',
+  punch: 'KeyF',
+  kick: 'KeyG',
+  special: 'KeyH',
+};
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
+export const P2_KEYS = {
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  punch: 'KeyK',
+  kick: 'KeyL',
+  special: 'Semicolon',
+};
 
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
+const GAME_CODES = new Set([
+  ...Object.values(P1_KEYS),
+  ...Object.values(P2_KEYS),
+  'Enter',
+  'Escape',
+  'KeyR',
+  'KeyM',
+  'Digit1',
+  'Digit2',
+]);
 
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
+export function createKeyboard() {
+  const down = new Set();
+  const pressed = new Set();
+
+  function onKeyDown(event) {
+    if (GAME_CODES.has(event.code)) event.preventDefault();
+    if (!down.has(event.code)) pressed.add(event.code);
+    down.add(event.code);
+  }
+  function onKeyUp(event) {
+    down.delete(event.code);
+  }
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  function readFighter(keys) {
+    return {
+      left: down.has(keys.left),
+      right: down.has(keys.right),
+      up: pressed.has(keys.up),
+      down: down.has(keys.down),
+      punch: pressed.has(keys.punch),
+      kick: pressed.has(keys.kick),
+      special: pressed.has(keys.special),
+    };
+  }
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    readP1() {
+      return readFighter(P1_KEYS);
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+    readP2() {
+      return readFighter(P2_KEYS);
     },
+    wasPressed(code) {
+      return pressed.has(code);
+    },
+    endFrame() {
+      pressed.clear();
+    },
+  };
+}
+
+export function emptyInput() {
+  return {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    punch: false,
+    kick: false,
+    special: false,
   };
 }
