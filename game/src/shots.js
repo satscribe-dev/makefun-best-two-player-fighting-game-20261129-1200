@@ -29,7 +29,7 @@ export function stageShot(name, seed) {
   }
   skipIntro(match);
   if (name === 'fight') {
-    runCpu(match, 420, true);
+    runCpu(match, 300, true);
     if (match.phase === 'roundEnd' || match.phase === 'matchEnd') {
       // A round already ended: stage a shorter, livelier exchange instead.
       const fresh = createMatch(seed, 'ember', 'frost');
@@ -47,7 +47,7 @@ export function stageShot(name, seed) {
       runCpuTick(match, true);
       if (match.projectiles.length > 0) {
         // Let the projectile fly out to mid-arena for the shot.
-        for (let j = 0; j < 20; j += 1) runCpuTick(match, true);
+        for (let j = 0; j < 8; j += 1) runCpuTick(match, true);
         break;
       }
       if (match.phase !== 'fight') break;
